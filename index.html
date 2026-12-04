@@ -10,6 +10,8 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Chart.js DataLabels Plugin -->
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
     <!-- SheetJS for Excel / CSV parsing -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <!-- Inter Font -->
@@ -59,8 +61,8 @@
                     <i class="fa-solid fa-chart-pie text-xl"></i>
                 </div>
                 <div>
-                    <h1 class="text-lg font-bold tracking-wide">大林慈濟醫院健康台灣深耕計畫第一階段專案經費執行率儀表板</h1>
-                    <p class="text-xs text-slate-400">計畫區間：114年9月1日至115年12月31日</p>
+                    <h1 class="text-lg font-bold tracking-wide">專案經費執行率儀表板</h1>
+                    <p class="text-xs text-slate-400">Google 試算表即時連線分析系統</p>
                 </div>
             </div>
 
@@ -71,12 +73,11 @@
                     <span>重新載入資料</span>
                 </button>
 
-                <!-- Optional File Upload Backup -->
-                <label class="cursor-pointer bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center" title="上傳備用 Excel 檔案">
-                    <i class="fa-solid fa-file-excel mr-1.5 sm:mr-2"></i>
-                    <span class="hidden sm:inline">匯入檔案</span>
-                    <input type="file" id="excelFileInput" accept=".xlsx, .xls, .csv" class="hidden" onchange="handleFileUpload(event)">
-                </label>
+                <!-- Export Excel File -->
+                <button onclick="exportToExcel()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center" title="將目前數據匯出為 Excel 檔案">
+                    <i class="fa-solid fa-file-export mr-1.5 sm:mr-2"></i>
+                    <span class="hidden sm:inline">匯出檔案</span>
+                </button>
 
                 <!-- Print Report -->
                 <button onclick="window.print()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center" title="列印或另存PDF">
@@ -97,7 +98,7 @@
                     <p class="text-xs text-blue-700">資料來源網址已設定為指定的 Google 試算表，支援即時自動同步。</p>
                 </div>
             </div>
-            <span class="text-xs text-slate-500 bg-white px-2.5 py-1 rounded-full border border-slate-200" id="lastUpdatedTime">更新日期與時間: 載入中...</span>
+            <span class="text-xs text-slate-500 bg-white px-2.5 py-1 rounded-full border border-slate-200" id="lastUpdatedTime">更新時間: 載入中...</span>
         </div>
 
         <section class="space-y-4">
@@ -297,9 +298,14 @@
                     3. 總計畫及各範疇費用類別分析
                 </h2>
                 
-                <!-- Category Domain Selector Tab -->
-                <div class="flex space-x-1 bg-slate-200 p-1 rounded-lg no-print overflow-x-auto max-w-full" id="domainTabGroup">
-                    <!-- Dynamically Populated Tabs -->
+                <!-- Category Domain & Sub-project Selector -->
+                <div class="flex flex-wrap items-center gap-2 no-print max-w-full">
+                    <div class="flex space-x-1 bg-slate-200 p-1 rounded-lg overflow-x-auto max-w-full" id="domainTabGroup">
+                        <!-- Dynamically Populated Tabs -->
+                    </div>
+                    <select id="section3SubProjectSelect" onchange="switchSection3SubProject()" class="py-1.5 px-3 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 font-medium text-slate-700 shadow-sm">
+                        <option value="ALL">全部子計畫</option>
+                    </select>
                 </div>
             </div>
 
@@ -449,7 +455,10 @@
     <script>
         // Global Data Store
         let rawBudgetData = [];
+        let lastDataSignature = null; // 記錄上一次成功載入的資料特徵，用於比對是否有更新
+        let sheetOpenedTime = null; // 記錄 Google 試算表開啟/連線的時間
         let currentDomainTab = 'ALL';
+        let currentSection3SubProject = 'ALL';
         let charts = {};
 
         // Google Spreadsheet Target URL
@@ -527,6 +536,7 @@
 
         // Automatically fetch data from Google Sheets on page load
         window.onload = function() {
+            sheetOpenedTime = new Date(); // 記錄頁面開啟並準備連線試算表的時間
             fetchGoogleSheetData();
         };
 
@@ -538,12 +548,18 @@
             document.getElementById('currentSourceText').innerText = "目前資料來源：正在從 Google 試算表同步資料...";
 
             let csvText = null;
+            let fetchedTimestamp = null;
+
             for (let i = 0; i < urls.length; i++) {
                 try {
                     const response = await fetch(urls[i]);
                     if (response.ok) {
-                        csvText = await response.text();
-                        if (csvText && csvText.length > 10 && !csvText.includes('<!DOCTYPE html>')) {
+                        const text = await response.text();
+                        if (text && text.length > 10 && !text.includes('<!DOCTYPE html>')) {
+                            csvText = text;
+                            // 優先嘗試取得伺服器回傳的檔案最後修改時間或日期標頭，若無則使用開啟試算表的時間
+                            const lastModHeader = response.headers.get('last-modified') || response.headers.get('date');
+                            fetchedTimestamp = lastModHeader ? new Date(lastModHeader) : (sheetOpenedTime || new Date());
                             break;
                         }
                     }
@@ -562,10 +578,21 @@
                     
                     const parsedData = parseSheetData(worksheet, firstSheetName);
                     if (parsedData && parsedData.length > 0) {
+                        const newSignature = JSON.stringify(parsedData);
+                        const hasChanged = lastDataSignature !== newSignature;
+
                         rawBudgetData = parsedData;
-                        currentDomainTab = 'ALL';
-                        document.getElementById('currentSourceText').innerText = "目前資料來源：Google 試算表 (即時連線成功)";
-                        updateLastUpdatedTime();
+                        if (hasChanged) {
+                            lastDataSignature = newSignature;
+                            // 若為首次開啟載入，帶入開啟試算表的時間；若為後續手動重整且有變動，帶入最新時間
+                            const targetTime = (sheetOpenedTime && !fetchedTimestamp) ? sheetOpenedTime : (fetchedTimestamp || new Date());
+                            updateLastUpdatedTime(targetTime);
+                            sheetOpenedTime = null; // 首次開啟時間已使用，後續重整則抓最新時間
+                            document.getElementById('currentSourceText').innerText = "目前資料來源：Google 試算表 (數據已更新)";
+                        } else {
+                            document.getElementById('currentSourceText').innerText = "目前資料來源：Google 試算表 (資料無變動)";
+                        }
+
                         renderDashboard();
                         return;
                     }
@@ -575,11 +602,11 @@
             }
 
             // Fallback to sample demo dataset if fetch or parse fails
-            loadDemoDataOnError("無法直接載入 Google 試算表內容 (Google 權限或跨域限制)。已自動載入完整範例數據，您可以點擊「匯入檔案」上傳您的 Excel 檔案。");
+            loadDemoDataOnError("無法直接載入 Google 試算表內容 (Google 權限或跨域限制)。已自動載入完整範例數據。");
         }
 
         function loadDemoDataOnError(msg) {
-            rawBudgetData = [
+            const fallbackData = [
                 { domain: '總計畫', subProject: '總計畫執行中心', category: '人事費', approved: 3500000, expended: 2800000 },
                 { domain: '總計畫', subProject: '總計畫執行中心', category: '業務費', approved: 2500000, expended: 1900000 },
                 { domain: '總計畫', subProject: '總計畫執行中心', category: '設備費', approved: 1000000, expended: 800000 },
@@ -593,14 +620,21 @@
                 { domain: '範疇二', subProject: '子計畫 2-1：系統整合驗證', category: '設備費', approved: 6000000, expended: 4500000 },
                 { domain: '範疇二', subProject: '子計畫 2-1：系統整合驗證', category: '配合款', approved: 4985892, expended: 4000000 }
             ];
+            const newSignature = JSON.stringify(fallbackData);
+            if (lastDataSignature !== newSignature) {
+                lastDataSignature = newSignature;
+                updateLastUpdatedTime(sheetOpenedTime || new Date());
+                sheetOpenedTime = null;
+            }
+            rawBudgetData = fallbackData;
             currentDomainTab = 'ALL';
+            currentSection3SubProject = 'ALL';
             document.getElementById('currentSourceText').innerText = msg;
-            updateLastUpdatedTime();
             renderDashboard();
         }
 
-        function updateLastUpdatedTime() {
-            const now = new Date();
+        function updateLastUpdatedTime(targetDate) {
+            const now = (targetDate instanceof Date && !isNaN(targetDate)) ? targetDate : new Date();
             const year = now.getFullYear();
             const month = (now.getMonth() + 1).toString().padStart(2, '0');
             const day = now.getDate().toString().padStart(2, '0');
@@ -611,44 +645,36 @@
             document.getElementById('lastUpdatedTime').innerText = `更新時間: ${year}/${month}/${day} ${hours}:${minutes}:${seconds}`;
         }
 
-        function handleFileUpload(event) {
-            const file = event.target.files[0];
-            if (!file) return;
+        // 匯出目前儀表板資料為 Excel 檔案
+        function exportToExcel() {
+            if (!rawBudgetData || rawBudgetData.length === 0) {
+                return;
+            }
 
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                try {
-                    const data = new Uint8Array(e.target.result);
-                    const workbook = XLSX.read(data, { type: 'array', cellDates: true });
-                    
-                    let parsedData = [];
+            const exportRows = rawBudgetData.map(item => {
+                const approved = Number(item.approved || 0);
+                const expended = Number(item.expended || 0);
+                const remaining = approved - expended;
+                const rate = approved > 0 ? ((expended / approved) * 100).toFixed(1) + '%' : '0.0%';
 
-                    for (const sheetName of workbook.SheetNames) {
-                        if (/目錄|Index|Cover|說明|Help|Pivot|Chart|模板|範本/i.test(sheetName)) continue;
-                        const worksheet = workbook.Sheets[sheetName];
-                        const res = parseSheetData(worksheet, sheetName);
-                        if (res && res.length > 0) {
-                            parsedData = parsedData.concat(res);
-                        }
-                    }
+                return {
+                    '範疇': item.domain,
+                    '子計畫名稱': item.subProject,
+                    '費用類別': normalizeCategory(item.category),
+                    '核准金額': approved,
+                    '已核銷金額': expended,
+                    '剩餘金額': remaining,
+                    '執行率': rate
+                };
+            });
 
-                    if (parsedData.length === 0) {
-                        alert("未能成功解析出有效的經費資料！請確認檔案格式。");
-                        return;
-                    }
+            const worksheet = XLSX.utils.json_to_sheet(exportRows);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "專案經費執行明細");
 
-                    rawBudgetData = parsedData;
-                    currentDomainTab = 'ALL';
-                    document.getElementById('currentSourceText').innerText = `目前顯示：匯入檔案 (${file.name})`;
-                    updateLastUpdatedTime();
-                    renderDashboard();
-
-                } catch (err) {
-                    console.error(err);
-                    alert("解析檔案失敗！請確定檔案格式正確。\n錯誤訊息: " + err.message);
-                }
-            };
-            reader.readAsArrayBuffer(file);
+            const now = new Date();
+            const dateStr = `${now.getFullYear()}${(now.getMonth() + 1).toString().padStart(2, '0')}${now.getDate().toString().padStart(2, '0')}`;
+            XLSX.writeFile(workbook, `專案經費執行率報表_${dateStr}.xlsx`);
         }
 
         function parseSheetData(worksheet, sheetName = 'Sheet') {
@@ -811,7 +837,8 @@
             renderSection1_Overall();
             renderSection2_Domains();
             renderDomainTabs();
-            renderSection3_DomainCategoryTab(currentDomainTab);
+            renderSection3SubProjectDropdown();
+            renderSection3_DomainCategoryTab(currentDomainTab, currentSection3SubProject);
             renderSubProjectFilterDropdown();
             renderSection4_SubProjects();
         }
@@ -834,6 +861,32 @@
                 btn.innerText = d;
                 container.appendChild(btn);
             });
+        }
+
+        function renderSection3SubProjectDropdown() {
+            const dropdown = document.getElementById('section3SubProjectSelect');
+            if (!dropdown) return;
+
+            const filteredByDomain = currentDomainTab === 'ALL'
+                ? rawBudgetData
+                : rawBudgetData.filter(item => item.domain === currentDomainTab);
+
+            const subProjects = Array.from(new Set(filteredByDomain.map(item => item.subProject)));
+            
+            dropdown.innerHTML = '<option value="ALL">全部子計畫</option>';
+            subProjects.forEach(sp => {
+                const opt = document.createElement('option');
+                opt.value = sp;
+                opt.innerText = sp;
+                dropdown.appendChild(opt);
+            });
+
+            if (subProjects.includes(currentSection3SubProject)) {
+                dropdown.value = currentSection3SubProject;
+            } else {
+                currentSection3SubProject = 'ALL';
+                dropdown.value = 'ALL';
+            }
         }
 
         function renderSubProjectFilterDropdown() {
@@ -971,18 +1024,35 @@
 
         function switchDomainCategoryTab(domain) {
             currentDomainTab = domain;
+            currentSection3SubProject = 'ALL';
             renderDomainTabs();
-            renderSection3_DomainCategoryTab(domain);
+            renderSection3SubProjectDropdown();
+            renderSection3_DomainCategoryTab(domain, currentSection3SubProject);
         }
 
-        function renderSection3_DomainCategoryTab(selectedDomain) {
-            const labelText = selectedDomain === 'ALL' ? '全計畫檢視' : `單一範疇/主計畫: ${selectedDomain}`;
-            document.getElementById('currentDomainLabel').innerText = labelText;
-            document.getElementById('currentDomainTabTitle').innerText = `${selectedDomain === 'ALL' ? '全計畫' : selectedDomain} - 各費用類別執行狀態`;
+        function switchSection3SubProject() {
+            const dropdown = document.getElementById('section3SubProjectSelect');
+            currentSection3SubProject = dropdown ? dropdown.value : 'ALL';
+            renderSection3_DomainCategoryTab(currentDomainTab, currentSection3SubProject);
+        }
 
-            const filteredData = selectedDomain === 'ALL' 
+        function renderSection3_DomainCategoryTab(selectedDomain, selectedSubProject = 'ALL') {
+            const domainName = selectedDomain === 'ALL' ? '全計畫' : selectedDomain;
+            const titlePrefix = selectedSubProject === 'ALL' ? domainName : `${domainName} / ${selectedSubProject}`;
+            const labelText = selectedSubProject === 'ALL'
+                ? (selectedDomain === 'ALL' ? '全計畫檢視' : `單一範疇/主計畫: ${selectedDomain}`)
+                : `子計畫檢視: ${selectedSubProject}`;
+
+            document.getElementById('currentDomainLabel').innerText = labelText;
+            document.getElementById('currentDomainTabTitle').innerText = `${titlePrefix} - 各費用類別執行狀態`;
+
+            let filteredData = selectedDomain === 'ALL' 
                 ? rawBudgetData 
                 : rawBudgetData.filter(item => item.domain === selectedDomain);
+
+            if (selectedSubProject !== 'ALL') {
+                filteredData = filteredData.filter(item => item.subProject === selectedSubProject);
+            }
 
             const categories = ['人事費', '業務費', '設備費', '配合款'];
             const stats = {
@@ -1018,22 +1088,70 @@
                 document.getElementById(`progress-${cat}`).style.width = Math.min(rate, 100) + '%';
             });
 
+            // 判斷是否為特定範疇且檢視「全部子計畫」，若是且該範疇有子計畫，柱狀圖則呈現各子計畫的資料
+            const subProjectsInDomain = Array.from(new Set(filteredData.map(item => item.subProject).filter(Boolean)));
+            const showSubProjectsInChart = (selectedDomain !== 'ALL' && selectedSubProject === 'ALL' && subProjectsInDomain.length > 0);
+
+            let chartLabels = categories;
+            let chartApprovedData = approvedArray;
+            let chartExpendedData = expendedArray;
+
+            if (showSubProjectsInChart) {
+                const subProjMap = {};
+                subProjectsInDomain.forEach(sp => {
+                    subProjMap[sp] = { approved: 0, expended: 0 };
+                });
+
+                filteredData.forEach(item => {
+                    if (item.subProject && subProjMap[item.subProject]) {
+                        subProjMap[item.subProject].approved += Number(item.approved || 0);
+                        subProjMap[item.subProject].expended += Number(item.expended || 0);
+                    }
+                });
+
+                chartLabels = subProjectsInDomain;
+                chartApprovedData = subProjectsInDomain.map(sp => subProjMap[sp].approved);
+                chartExpendedData = subProjectsInDomain.map(sp => subProjMap[sp].expended);
+            }
+
             const ctx = document.getElementById('expenseCategoryChart').getContext('2d');
             if (charts.expenseCategoryChart) charts.expenseCategoryChart.destroy();
 
             charts.expenseCategoryChart = new Chart(ctx, {
                 type: 'bar',
+                plugins: [ChartDataLabels],
                 data: {
-                    labels: categories,
+                    labels: chartLabels,
                     datasets: [
-                        { label: '核准金額', data: approvedArray, backgroundColor: '#cbd5e1' },
-                        { label: '已核銷金額', data: expendedArray, backgroundColor: '#3b82f6' }
+                        { label: '核准金額', data: chartApprovedData, backgroundColor: '#cbd5e1' },
+                        { label: '已核銷金額', data: chartExpendedData, backgroundColor: '#3b82f6' }
                     ]
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    plugins: { legend: { position: 'top', labels: { boxWidth: 12 } } },
+                    layout: {
+                        padding: {
+                            top: 24
+                        }
+                    },
+                    plugins: {
+                        legend: { position: 'top', labels: { boxWidth: 12 } },
+                        datalabels: {
+                            display: showSubProjectsInChart,
+                            anchor: 'end',
+                            align: 'end',
+                            offset: 2,
+                            color: '#334155',
+                            font: {
+                                size: 11,
+                                weight: 'bold'
+                            },
+                            formatter: function(value) {
+                                return '$' + Math.round(value).toLocaleString('en-US');
+                            }
+                        }
+                    },
                     scales: { y: { beginAtZero: true } }
                 }
             });
