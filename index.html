@@ -1239,48 +1239,69 @@
                             display: function(context) {
                                 if (!showRatesInChart) return false;
                                 const val = context.dataset.data[context.dataIndex];
-                                return val !== null && val !== undefined;
+                                if (val === null || val === undefined) return false;
+                                // 柱狀圖若金額為 0 則隱藏標籤，減少畫面雜訊與重疊
+                                if (context.dataset.yAxisID === 'y' && val === 0) return false;
+                                return true;
                             },
                             anchor: function(context) {
                                 // 總執行率放節點上方，補助款執行率放節點下方，避免兩條折線數值重疊
                                 if (context.dataset.label === '總經費執行率 (%)') return 'end';
                                 if (context.dataset.label === '補助款經費執行率 (%)') return 'start';
+                                // 核准金額放柱頂外側，已核銷金額放柱頂內側（或若柱子太矮則放右側），避免相鄰兩根柱子金額重疊
+                                if (context.dataset.label === '核准金額') return 'end';
+                                if (context.dataset.label === '已核銷金額') return 'center';
                                 return 'end';
                             },
                             align: function(context) {
                                 if (context.dataset.label === '總經費執行率 (%)') return 'top';
                                 if (context.dataset.label === '補助款經費執行率 (%)') return 'bottom';
+                                if (context.dataset.label === '核准金額') return 'top';
+                                if (context.dataset.label === '已核銷金額') return 'center';
                                 return 'end';
                             },
+                            rotation: function(context) {
+                                // 長數字微幅傾斜或水平顯示，核准金額在頂部微傾 -15 度可大幅避免左右相鄰重疊
+                                if (context.dataset.label === '核准金額') return -15;
+                                return 0;
+                            },
                             offset: function(context) {
-                                return context.dataset.yAxisID === 'y1' ? 6 : 2;
+                                if (context.dataset.yAxisID === 'y1') return 6;
+                                if (context.dataset.label === '核准金額') return 4;
+                                return 0;
                             },
                             color: function(context) {
                                 if (context.dataset.label === '總經費執行率 (%)') return '#047857';
                                 if (context.dataset.label === '補助款經費執行率 (%)') return '#b45309';
+                                if (context.dataset.label === '已核銷金額') return '#1e3a8a';
                                 return '#334155';
                             },
                             backgroundColor: function(context) {
                                 if (context.dataset.label === '總經費執行率 (%)') return 'rgba(209, 250, 229, 0.95)';
                                 if (context.dataset.label === '補助款經費執行率 (%)') return 'rgba(254, 243, 199, 0.95)';
+                                if (context.dataset.label === '已核銷金額') return 'rgba(255, 255, 255, 0.88)';
                                 return null;
                             },
                             borderColor: function(context) {
                                 if (context.dataset.label === '總經費執行率 (%)') return '#6ee7b7';
                                 if (context.dataset.label === '補助款經費執行率 (%)') return '#fcd34d';
+                                if (context.dataset.label === '已核銷金額') return '#93c5fd';
                                 return null;
                             },
                             borderWidth: function(context) {
-                                return context.dataset.yAxisID === 'y1' ? 1 : 0;
+                                return (context.dataset.yAxisID === 'y1' || context.dataset.label === '已核銷金額') ? 1 : 0;
                             },
                             borderRadius: 4,
                             padding: function(context) {
-                                return context.dataset.yAxisID === 'y1' ? { top: 2, bottom: 2, left: 5, right: 5 } : 0;
+                                if (context.dataset.yAxisID === 'y1') return { top: 2, bottom: 2, left: 5, right: 5 };
+                                if (context.dataset.label === '已核銷金額') return { top: 1, bottom: 1, left: 4, right: 4 };
+                                return 0;
                             },
                             font: {
-                                size: 11,
+                                size: 10.5,
                                 weight: 'bold'
                             },
+                            clamp: true,
                             formatter: function(value, context) {
                                 if (value === null || value === undefined) return '';
                                 if (context.dataset.label === '總經費執行率 (%)') {
@@ -1298,6 +1319,7 @@
                             type: 'linear',
                             position: 'left',
                             beginAtZero: true,
+                            grace: '15%',
                             title: {
                                 display: true,
                                 text: '金額 (元)',
