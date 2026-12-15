@@ -419,7 +419,7 @@
                 </div>
 
                 <!-- Expense Category Chart -->
-                <div class="h-64 mt-4">
+                <div class="h-80 mt-4">
                     <canvas id="expenseCategoryChart"></canvas>
                 </div>
             </div>
@@ -1091,27 +1091,105 @@
             // 判斷是否為特定範疇且檢視「全部子計畫」，若是且該範疇有子計畫，柱狀圖則呈現各子計畫的資料
             const subProjectsInDomain = Array.from(new Set(filteredData.map(item => item.subProject).filter(Boolean)));
             const showSubProjectsInChart = (selectedDomain !== 'ALL' && selectedSubProject === 'ALL' && subProjectsInDomain.length > 0);
+            const showRatesInChart = (selectedDomain !== 'ALL');
 
             let chartLabels = categories;
             let chartApprovedData = approvedArray;
             let chartExpendedData = expendedArray;
+            let chartRatesData = categories.map((_, idx) => {
+                const app = approvedArray[idx];
+                const exp = expendedArray[idx];
+                return app > 0 ? Number(((exp / app) * 100).toFixed(1)) : 0;
+            });
+            let chartSubsidyRatesData = categories.map((cat, idx) => {
+                if (cat === '配合款') return null;
+                const app = approvedArray[idx];
+                const exp = expendedArray[idx];
+                return app > 0 ? Number(((exp / app) * 100).toFixed(1)) : 0;
+            });
 
             if (showSubProjectsInChart) {
                 const subProjMap = {};
                 subProjectsInDomain.forEach(sp => {
-                    subProjMap[sp] = { approved: 0, expended: 0 };
+                    subProjMap[sp] = { approved: 0, expended: 0, subsidyApproved: 0, subsidyExpended: 0 };
                 });
 
                 filteredData.forEach(item => {
                     if (item.subProject && subProjMap[item.subProject]) {
-                        subProjMap[item.subProject].approved += Number(item.approved || 0);
-                        subProjMap[item.subProject].expended += Number(item.expended || 0);
+                        const app = Number(item.approved || 0);
+                        const exp = Number(item.expended || 0);
+                        subProjMap[item.subProject].approved += app;
+                        subProjMap[item.subProject].expended += exp;
+
+                        if (normalizeCategory(item.category) !== '配合款') {
+                            subProjMap[item.subProject].subsidyApproved += app;
+                            subProjMap[item.subProject].subsidyExpended += exp;
+                        }
                     }
                 });
 
                 chartLabels = subProjectsInDomain;
                 chartApprovedData = subProjectsInDomain.map(sp => subProjMap[sp].approved);
                 chartExpendedData = subProjectsInDomain.map(sp => subProjMap[sp].expended);
+                chartRatesData = subProjectsInDomain.map(sp => {
+                    const app = subProjMap[sp].approved;
+                    const exp = subProjMap[sp].expended;
+                    return app > 0 ? Number(((exp / app) * 100).toFixed(1)) : 0;
+                });
+                chartSubsidyRatesData = subProjectsInDomain.map(sp => {
+                    const sApp = subProjMap[sp].subsidyApproved;
+                    const sExp = subProjMap[sp].subsidyExpended;
+                    return sApp > 0 ? Number(((sExp / sApp) * 100).toFixed(1)) : 0;
+                });
+            }
+
+            const datasets = [
+                {
+                    label: '核准金額',
+                    data: chartApprovedData,
+                    backgroundColor: '#cbd5e1',
+                    yAxisID: 'y',
+                    order: 3
+                },
+                {
+                    label: '已核銷金額',
+                    data: chartExpendedData,
+                    backgroundColor: '#3b82f6',
+                    yAxisID: 'y',
+                    order: 3
+                }
+            ];
+
+            if (showRatesInChart) {
+                datasets.push({
+                    type: 'line',
+                    label: '總經費執行率 (%)',
+                    data: chartRatesData,
+                    borderColor: '#10b981',
+                    backgroundColor: '#10b981',
+                    borderWidth: 2.5,
+                    pointRadius: 5,
+                    pointStyle: 'circle',
+                    pointBackgroundColor: '#10b981',
+                    tension: 0.2,
+                    yAxisID: 'y1',
+                    order: 1
+                });
+                datasets.push({
+                    type: 'line',
+                    label: '補助款經費執行率 (%)',
+                    data: chartSubsidyRatesData,
+                    borderColor: '#f59e0b',
+                    backgroundColor: '#f59e0b',
+                    borderDash: [5, 4],
+                    borderWidth: 2.5,
+                    pointRadius: 5,
+                    pointStyle: 'rectRot',
+                    pointBackgroundColor: '#f59e0b',
+                    tension: 0.2,
+                    yAxisID: 'y1',
+                    order: 2
+                });
             }
 
             const ctx = document.getElementById('expenseCategoryChart').getContext('2d');
@@ -1122,37 +1200,133 @@
                 plugins: [ChartDataLabels],
                 data: {
                     labels: chartLabels,
-                    datasets: [
-                        { label: '核准金額', data: chartApprovedData, backgroundColor: '#cbd5e1' },
-                        { label: '已核銷金額', data: chartExpendedData, backgroundColor: '#3b82f6' }
-                    ]
+                    datasets: datasets
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
                     layout: {
                         padding: {
-                            top: 24
+                            top: 38
                         }
                     },
                     plugins: {
-                        legend: { position: 'top', labels: { boxWidth: 12 } },
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                boxWidth: 14,
+                                usePointStyle: true,
+                                padding: 16,
+                                font: { size: 12, weight: '600' }
+                            }
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                            callbacks: {
+                                label: function(context) {
+                                    const label = context.dataset.label || '';
+                                    const val = context.parsed.y;
+                                    if (val === null || val === undefined) return null;
+                                    if (context.dataset.yAxisID === 'y1') {
+                                        return `${label}: ${val.toFixed(1)}%`;
+                                    }
+                                    return `${label}: $${Math.round(val).toLocaleString('en-US')}`;
+                                }
+                            }
+                        },
                         datalabels: {
-                            display: showSubProjectsInChart,
-                            anchor: 'end',
-                            align: 'end',
-                            offset: 2,
-                            color: '#334155',
+                            display: function(context) {
+                                if (!showRatesInChart) return false;
+                                const val = context.dataset.data[context.dataIndex];
+                                return val !== null && val !== undefined;
+                            },
+                            anchor: function(context) {
+                                // 總執行率放節點上方，補助款執行率放節點下方，避免兩條折線數值重疊
+                                if (context.dataset.label === '總經費執行率 (%)') return 'end';
+                                if (context.dataset.label === '補助款經費執行率 (%)') return 'start';
+                                return 'end';
+                            },
+                            align: function(context) {
+                                if (context.dataset.label === '總經費執行率 (%)') return 'top';
+                                if (context.dataset.label === '補助款經費執行率 (%)') return 'bottom';
+                                return 'end';
+                            },
+                            offset: function(context) {
+                                return context.dataset.yAxisID === 'y1' ? 6 : 2;
+                            },
+                            color: function(context) {
+                                if (context.dataset.label === '總經費執行率 (%)') return '#047857';
+                                if (context.dataset.label === '補助款經費執行率 (%)') return '#b45309';
+                                return '#334155';
+                            },
+                            backgroundColor: function(context) {
+                                if (context.dataset.label === '總經費執行率 (%)') return 'rgba(209, 250, 229, 0.95)';
+                                if (context.dataset.label === '補助款經費執行率 (%)') return 'rgba(254, 243, 199, 0.95)';
+                                return null;
+                            },
+                            borderColor: function(context) {
+                                if (context.dataset.label === '總經費執行率 (%)') return '#6ee7b7';
+                                if (context.dataset.label === '補助款經費執行率 (%)') return '#fcd34d';
+                                return null;
+                            },
+                            borderWidth: function(context) {
+                                return context.dataset.yAxisID === 'y1' ? 1 : 0;
+                            },
+                            borderRadius: 4,
+                            padding: function(context) {
+                                return context.dataset.yAxisID === 'y1' ? { top: 2, bottom: 2, left: 5, right: 5 } : 0;
+                            },
                             font: {
                                 size: 11,
                                 weight: 'bold'
                             },
-                            formatter: function(value) {
+                            formatter: function(value, context) {
+                                if (value === null || value === undefined) return '';
+                                if (context.dataset.label === '總經費執行率 (%)') {
+                                    return '總執行 ' + value.toFixed(1) + '%';
+                                }
+                                if (context.dataset.label === '補助款經費執行率 (%)') {
+                                    return '補助 ' + value.toFixed(1) + '%';
+                                }
                                 return '$' + Math.round(value).toLocaleString('en-US');
                             }
                         }
                     },
-                    scales: { y: { beginAtZero: true } }
+                    scales: {
+                        y: {
+                            type: 'linear',
+                            position: 'left',
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: '金額 (元)',
+                                font: { size: 11, weight: 'bold' },
+                                color: '#64748b'
+                            }
+                        },
+                        y1: {
+                            type: 'linear',
+                            position: 'right',
+                            display: showRatesInChart,
+                            beginAtZero: true,
+                            suggestedMax: 110,
+                            title: {
+                                display: showRatesInChart,
+                                text: '執行率 (%)',
+                                font: { size: 11, weight: 'bold' },
+                                color: '#059669'
+                            },
+                            grid: {
+                                drawOnChartArea: false
+                            },
+                            ticks: {
+                                callback: function(val) {
+                                    return val + '%';
+                                }
+                            }
+                        }
+                    }
                 }
             });
         }
