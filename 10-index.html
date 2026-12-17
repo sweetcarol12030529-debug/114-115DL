@@ -10,6 +10,8 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Chart.js DataLabels Plugin -->
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
     <!-- SheetJS for Excel / CSV parsing -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <!-- Inter Font -->
@@ -52,6 +54,7 @@
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen pb-12">
 
+    <!-- 頁面頂部導覽列 -->
     <header class="bg-slate-900 text-white sticky top-0 z-50 shadow-md no-print">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
             <div class="flex items-center space-x-3">
@@ -59,8 +62,8 @@
                     <i class="fa-solid fa-chart-pie text-xl"></i>
                 </div>
                 <div>
-                    <h1 class="text-lg font-bold tracking-wide">大林慈濟醫院健康台灣深耕計畫第一階段專案經費執行率儀表板</h1>
-                    <p class="text-xs text-slate-400">計畫區間：114年9月1日至115年12月31日</p>
+                    <h1 class="text-sm sm:text-lg font-bold tracking-wide leading-tight">大林慈濟醫院健康台灣深耕計畫第一階段專案經費執行率儀表板</h1>
+                    <p class="text-[11px] sm:text-xs text-slate-400">計畫區間：114年9月1日至115年12月31日</p>
                 </div>
             </div>
 
@@ -68,7 +71,7 @@
                 <!-- Refresh Data from Google Sheets -->
                 <button onclick="fetchGoogleSheetData()" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center shadow" title="從 Google 試算表重新載入">
                     <i class="fa-solid fa-rotate mr-1.5 sm:mr-2" id="refreshIcon"></i>
-                    <span>重新載入資料</span>
+                    <span class="hidden sm:inline">重新載入資料</span>
                 </button>
 
                 <!-- Optional File Upload Backup -->
@@ -86,10 +89,24 @@
         </div>
     </header>
 
+    <!-- 內嵌訊息提示框 (取代 alert) -->
+    <div id="toastNotification" class="fixed bottom-5 right-5 z-50 hidden max-w-sm w-full bg-slate-900 text-white rounded-xl shadow-lg border border-slate-700 p-4 transition-all duration-300 no-print">
+        <div class="flex items-start space-x-3">
+            <i id="toastIcon" class="fa-solid fa-circle-info text-blue-400 mt-0.5 text-lg"></i>
+            <div class="flex-1">
+                <p id="toastTitle" class="text-sm font-bold">系統通知</p>
+                <p id="toastMessage" class="text-xs text-slate-300 mt-1"></p>
+            </div>
+            <button onclick="closeToast()" class="text-slate-400 hover:text-white">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+    </div>
+
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-8">
 
         <!-- Banner Alert / Info -->
-        <div id="fileInfoBanner" class="bg-blue-50 border-l-4 border-blue-500 p-4 rounded-r-lg shadow-sm flex items-center justify-between no-print">
+        <div id="fileInfoBanner" class="bg-blue-50 border-l-4 border-blue-500 p-4 rounded-r-lg shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
             <div class="flex items-center space-x-3">
                 <i class="fa-solid fa-cloud-arrow-down text-blue-500 text-lg"></i>
                 <div>
@@ -97,11 +114,13 @@
                     <p class="text-xs text-blue-700">資料來源網址已設定為指定的 Google 試算表，支援即時自動同步。</p>
                 </div>                
             </div>
-            <span class="text-xs text-slate-500 bg-white px-2.5 py-1 rounded-full border border-slate-200" id="lastUpdatedTime">更新時間: 載入中...</span>
-                    <p class="text-xs text-slate-400">預估區間：114年9月1日至115年10月31日</p>
+            <div class="flex flex-col sm:items-end space-y-1">
+                <span class="text-xs text-slate-500 bg-white px-2.5 py-1 rounded-full border border-slate-200" id="lastUpdatedTime">更新時間: 載入中...</span>
+                <p class="text-xs text-slate-400">預估區間：114年9月1日至115年10月31日</p>
             </div>
         </div>
 
+        <!-- 區塊 1：計畫經費執行率總覽 -->
         <section class="space-y-4">
             <div class="flex items-center justify-between border-b border-slate-200 pb-3">
                 <h2 class="text-xl font-bold text-slate-900 flex items-center">
@@ -174,6 +193,7 @@
             </div>
         </section>
 
+        <!-- 區塊 2：四大範疇執行率 -->
         <section class="space-y-4">
             <div class="flex items-center justify-between border-b border-slate-200 pb-3">
                 <h2 class="text-xl font-bold text-slate-900 flex items-center">
@@ -200,15 +220,15 @@
                     <div class="grid grid-cols-3 gap-2 text-center">
                         <div class="bg-slate-50 p-3 rounded-lg">
                             <p class="text-xs text-slate-500">核准金額</p>
-                            <p class="text-base font-bold text-slate-800 mt-1" id="subsidyApproved">$0</p>
+                            <p class="text-sm sm:text-base font-bold text-slate-800 mt-1" id="subsidyApproved">$0</p>
                         </div>
                         <div class="bg-emerald-50 p-3 rounded-lg">
                             <p class="text-xs text-emerald-600">已核銷金額</p>
-                            <p class="text-base font-bold text-emerald-700 mt-1" id="subsidyExpended">$0</p>
+                            <p class="text-sm sm:text-base font-bold text-emerald-700 mt-1" id="subsidyExpended">$0</p>
                         </div>
                         <div class="bg-amber-50 p-3 rounded-lg">
                             <p class="text-xs text-amber-600">剩餘金額</p>
-                            <p class="text-base font-bold text-amber-700 mt-1" id="subsidyRemaining">$0</p>
+                            <p class="text-sm sm:text-base font-bold text-amber-700 mt-1" id="subsidyRemaining">$0</p>
                         </div>
                     </div>
 
@@ -238,15 +258,15 @@
                     <div class="grid grid-cols-3 gap-2 text-center">
                         <div class="bg-slate-50 p-3 rounded-lg">
                             <p class="text-xs text-slate-500">核准金額</p>
-                            <p class="text-base font-bold text-slate-800 mt-1" id="matchingApproved">$0</p>
+                            <p class="text-sm sm:text-base font-bold text-slate-800 mt-1" id="matchingApproved">$0</p>
                         </div>
                         <div class="bg-emerald-50 p-3 rounded-lg">
                             <p class="text-xs text-emerald-600">已核銷金額</p>
-                            <p class="text-base font-bold text-emerald-700 mt-1" id="matchingExpended">$0</p>
+                            <p class="text-sm sm:text-base font-bold text-emerald-700 mt-1" id="matchingExpended">$0</p>
                         </div>
                         <div class="bg-amber-50 p-3 rounded-lg">
                             <p class="text-xs text-amber-600">剩餘金額</p>
-                            <p class="text-base font-bold text-amber-700 mt-1" id="matchingRemaining">$0</p>
+                            <p class="text-sm sm:text-base font-bold text-amber-700 mt-1" id="matchingRemaining">$0</p>
                         </div>
                     </div>
 
@@ -292,6 +312,7 @@
             </div>
         </section>
 
+        <!-- 區塊 3：總計畫及各範疇費用類別分析 -->
         <section class="space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-200 pb-3 gap-2">
                 <h2 class="text-xl font-bold text-slate-900 flex items-center">
@@ -415,12 +436,16 @@
                 </div>
 
                 <!-- Expense Category Chart -->
-                <div class="h-64 mt-4">
-                    <canvas id="expenseCategoryChart"></canvas>
+                <div class="pt-4 border-t border-slate-100">
+                    <h4 id="expenseCategoryChartTitle" class="text-sm font-bold text-slate-700 mb-3">全計畫 - 各費用類別核銷情形（人事費、業務費、設備費、配合款）</h4>
+                    <div class="h-80 w-full">
+                        <canvas id="expenseCategoryChart"></canvas>
+                    </div>
                 </div>
             </div>
         </section>
 
+        <!-- 區塊 4：子計畫經費執行率明細 -->
         <section class="space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-200 pb-3 gap-2">
                 <h2 class="text-xl font-bold text-slate-900 flex items-center">
@@ -453,9 +478,34 @@
         let rawBudgetData = [];
         let currentDomainTab = 'ALL';
         let charts = {};
+        let toastTimer = null;
 
         // Google Spreadsheet Target URL
         const GOOGLE_SHEET_URL = "https://docs.google.com/spreadsheets/d/1UbuYvmgnRl2Cr1Y9Xj11jIXo96xVKelUpzBUNgcPa_M/edit?gid=0#gid=0";
+
+        // 顯示自訂訊息框 (取代 alert)
+        function showToast(title, message, type = 'info') {
+            const toast = document.getElementById('toastNotification');
+            const icon = document.getElementById('toastIcon');
+            document.getElementById('toastTitle').innerText = title;
+            document.getElementById('toastMessage').innerText = message;
+
+            icon.className = type === 'error'
+                ? 'fa-solid fa-circle-exclamation text-rose-400 mt-0.5 text-lg'
+                : type === 'success'
+                    ? 'fa-solid fa-circle-check text-emerald-400 mt-0.5 text-lg'
+                    : 'fa-solid fa-circle-info text-blue-400 mt-0.5 text-lg';
+
+            toast.classList.remove('hidden');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 5000);
+        }
+
+        function closeToast() {
+            document.getElementById('toastNotification').classList.add('hidden');
+        }
         
         // Convert public Google Sheets URL to CSV export URL
         function getGoogleSheetCsvUrls(url) {
@@ -569,6 +619,7 @@
                         document.getElementById('currentSourceText').innerText = "目前資料來源：Google 試算表 (即時連線成功)";
                         updateLastUpdatedTime();
                         renderDashboard();
+                        showToast('同步成功', '已從 Google 試算表成功載入最新經費資料。', 'success');
                         return;
                     }
                 } catch (parseErr) {
@@ -628,7 +679,7 @@
                     }
 
                     if (parsedData.length === 0) {
-                        alert("未能成功解析出有效的經費資料！請確認檔案格式。");
+                        showToast("解析失敗", "未能成功解析出有效的經費資料！請確認檔案格式。", "error");
                         return;
                     }
 
@@ -637,10 +688,11 @@
                     document.getElementById('currentSourceText').innerText = `目前顯示：匯入檔案 (${file.name})`;
                     updateLastUpdatedTime();
                     renderDashboard();
+                    showToast("匯入成功", `已成功載入檔案：${file.name}`, "success");
 
                 } catch (err) {
                     console.error(err);
-                    alert("解析檔案失敗！請確定檔案格式正確。\n錯誤訊息: " + err.message);
+                    showToast("解析檔案失敗", "請確定檔案格式正確。錯誤訊息: " + err.message, "error");
                 }
             };
             reader.readAsArrayBuffer(file);
@@ -975,6 +1027,13 @@
             document.getElementById('currentDomainLabel').innerText = labelText;
             document.getElementById('currentDomainTabTitle').innerText = `${selectedDomain === 'ALL' ? '全計畫' : selectedDomain} - 各費用類別執行狀態`;
 
+            const chartTitleEl = document.getElementById('expenseCategoryChartTitle');
+            if (chartTitleEl) {
+                chartTitleEl.innerText = selectedDomain === 'ALL'
+                    ? '全計畫 - 各費用類別核銷情形（人事費、業務費、設備費、配合款）'
+                    : `${selectedDomain} - 各子計畫經費核銷情形（核准金額、已核銷金額、總經費執行率、補助款執行率）`;
+            }
+
             const filteredData = selectedDomain === 'ALL' 
                 ? rawBudgetData 
                 : rawBudgetData.filter(item => item.domain === selectedDomain);
@@ -987,24 +1046,39 @@
                 '配合款': { approved: 0, expended: 0 }
             };
 
+            // 彙整各子計畫數據（核准金額、已核銷金額、補助款核准/核銷）
+            const subProjectStats = {};
+
             filteredData.forEach(item => {
                 const normalizedCat = normalizeCategory(item.category);
+                const approved = Number(item.approved || 0);
+                const expended = Number(item.expended || 0);
+
                 if (stats[normalizedCat]) {
-                    stats[normalizedCat].approved += Number(item.approved || 0);
-                    stats[normalizedCat].expended += Number(item.expended || 0);
+                    stats[normalizedCat].approved += approved;
+                    stats[normalizedCat].expended += expended;
+                }
+
+                if (!subProjectStats[item.subProject]) {
+                    subProjectStats[item.subProject] = {
+                        totalApproved: 0,
+                        totalExpended: 0,
+                        subsidyApproved: 0,
+                        subsidyExpended: 0
+                    };
+                }
+                subProjectStats[item.subProject].totalApproved += approved;
+                subProjectStats[item.subProject].totalExpended += expended;
+                if (normalizedCat !== '配合款') {
+                    subProjectStats[item.subProject].subsidyApproved += approved;
+                    subProjectStats[item.subProject].subsidyExpended += expended;
                 }
             });
-
-            const approvedArray = [];
-            const expendedArray = [];
 
             categories.forEach(cat => {
                 const data = stats[cat];
                 const remaining = data.approved - data.expended;
                 const rate = data.approved > 0 ? (data.expended / data.approved) * 100 : 0;
-
-                approvedArray.push(data.approved);
-                expendedArray.push(data.expended);
 
                 document.getElementById(`approved-${cat}`).innerText = formatCurrency(data.approved);
                 document.getElementById(`expended-${cat}`).innerText = formatCurrency(data.expended);
@@ -1016,20 +1090,244 @@
             const ctx = document.getElementById('expenseCategoryChart').getContext('2d');
             if (charts.expenseCategoryChart) charts.expenseCategoryChart.destroy();
 
+            // 共用的金額縮寫格式化，減少長條圖標籤寬度避免重疊
+            const formatChartCurrency = (value) => formatCurrency(value);
+
+            let chartLabels = [];
+            let datasets = [];
+
+            if (selectedDomain === 'ALL') {
+                // 全計畫模式：僅呈現人事費、業務費、設備費、配合款
+                chartLabels = categories;
+                const catApprovedArr = categories.map(cat => stats[cat].approved);
+                const catExpendedArr = categories.map(cat => stats[cat].expended);
+                const catRateArr = categories.map(cat => {
+                    const s = stats[cat];
+                    return s.approved > 0 ? Number(((s.expended / s.approved) * 100).toFixed(1)) : 0;
+                });
+
+                datasets = [
+                    {
+                        type: 'bar',
+                        label: '核准金額',
+                        data: catApprovedArr,
+                        backgroundColor: '#cbd5e1',
+                        yAxisID: 'y',
+                        order: 2,
+                        barPercentage: 0.75,
+                        categoryPercentage: 0.65,
+                        datalabels: {
+                            anchor: 'end',
+                            align: 'top',
+                            offset: 4,
+                            color: '#475569',
+                            font: { size: 10, weight: 'bold' },
+                            clamp: true,
+                            formatter: (value) => formatChartCurrency(value)
+                        }
+                    },
+                    {
+                        type: 'bar',
+                        label: '已核銷金額',
+                        data: catExpendedArr,
+                        backgroundColor: '#3b82f6',
+                        yAxisID: 'y',
+                        order: 1,
+                        barPercentage: 0.75,
+                        categoryPercentage: 0.65,
+                        datalabels: {
+                            anchor: 'end',
+                            align: 'bottom',
+                            offset: 4,
+                            color: '#ffffff',
+                            font: { size: 10, weight: 'bold' },
+                            clamp: true,
+                            formatter: (value) => formatChartCurrency(value)
+                        }
+                    },
+                    {
+                        type: 'line',
+                        label: '執行率 (%)',
+                        data: catRateArr,
+                        borderColor: '#10b981',
+                        backgroundColor: '#10b981',
+                        borderWidth: 2,
+                        pointRadius: 5,
+                        tension: 0.2,
+                        yAxisID: 'y1',
+                        order: 0,
+                        datalabels: {
+                            anchor: 'end',
+                            align: 'top',
+                            offset: 8,
+                            color: '#047857',
+                            backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                            borderRadius: 4,
+                            padding: { top: 2, bottom: 2, left: 4, right: 4 },
+                            font: { size: 11, weight: 'bold' },
+                            formatter: (value) => value.toFixed(1) + '%'
+                        }
+                    }
+                ];
+            } else {
+                // 單一範疇模式：呈現各子計畫核銷情形
+                chartLabels = Object.keys(subProjectStats);
+                const subApprovedArr = [];
+                const subExpendedArr = [];
+                const subTotalRateArr = [];
+                const subSubsidyRateArr = [];
+
+                chartLabels.forEach(name => {
+                    const s = subProjectStats[name];
+                    subApprovedArr.push(s.totalApproved);
+                    subExpendedArr.push(s.totalExpended);
+                    subTotalRateArr.push(s.totalApproved > 0 ? Number(((s.totalExpended / s.totalApproved) * 100).toFixed(1)) : 0);
+                    subSubsidyRateArr.push(s.subsidyApproved > 0 ? Number(((s.subsidyExpended / s.subsidyApproved) * 100).toFixed(1)) : 0);
+                });
+
+                datasets = [
+                    {
+                        type: 'bar',
+                        label: '核准金額',
+                        data: subApprovedArr,
+                        backgroundColor: '#cbd5e1',
+                        yAxisID: 'y',
+                        order: 3,
+                        barPercentage: 0.75,
+                        categoryPercentage: 0.65,
+                        datalabels: {
+                            anchor: 'end',
+                            align: 'top',
+                            offset: 4,
+                            color: '#475569',
+                            font: { size: 10, weight: 'bold' },
+                            clamp: true,
+                            formatter: (value) => formatChartCurrency(value)
+                        }
+                    },
+                    {
+                        type: 'bar',
+                        label: '已核銷金額',
+                        data: subExpendedArr,
+                        backgroundColor: '#3b82f6',
+                        yAxisID: 'y',
+                        order: 2,
+                        barPercentage: 0.75,
+                        categoryPercentage: 0.65,
+                        datalabels: {
+                            anchor: 'end',
+                            align: 'bottom',
+                            offset: 4,
+                            color: '#ffffff',
+                            font: { size: 10, weight: 'bold' },
+                            clamp: true,
+                            formatter: (value) => formatChartCurrency(value)
+                        }
+                    },
+                    {
+                        type: 'line',
+                        label: '總經費執行率 (%)',
+                        data: subTotalRateArr,
+                        borderColor: '#10b981',
+                        backgroundColor: '#10b981',
+                        borderWidth: 2,
+                        pointRadius: 5,
+                        tension: 0.2,
+                        yAxisID: 'y1',
+                        order: 1,
+                        datalabels: {
+                            anchor: 'end',
+                            align: 'top',
+                            offset: 10,
+                            color: '#047857',
+                            backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                            borderRadius: 4,
+                            padding: { top: 2, bottom: 2, left: 4, right: 4 },
+                            font: { size: 10, weight: 'bold' },
+                            formatter: (value) => '總 ' + value.toFixed(1) + '%'
+                        }
+                    },
+                    {
+                        type: 'line',
+                        label: '補助款執行率 (%)',
+                        data: subSubsidyRateArr,
+                        borderColor: '#f59e0b',
+                        backgroundColor: '#f59e0b',
+                        borderWidth: 2,
+                        borderDash: [4, 4],
+                        pointRadius: 5,
+                        tension: 0.2,
+                        yAxisID: 'y1',
+                        order: 0,
+                        datalabels: {
+                            anchor: 'start',
+                            align: 'bottom',
+                            offset: 10,
+                            color: '#b45309',
+                            backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                            borderRadius: 4,
+                            padding: { top: 2, bottom: 2, left: 4, right: 4 },
+                            font: { size: 10, weight: 'bold' },
+                            formatter: (value) => '補 ' + value.toFixed(1) + '%'
+                        }
+                    }
+                ];
+            }
+
             charts.expenseCategoryChart = new Chart(ctx, {
                 type: 'bar',
+                plugins: typeof ChartDataLabels !== 'undefined' ? [ChartDataLabels] : [],
                 data: {
-                    labels: categories,
-                    datasets: [
-                        { label: '核准金額', data: approvedArray, backgroundColor: '#cbd5e1' },
-                        { label: '已核銷金額', data: expendedArray, backgroundColor: '#3b82f6' }
-                    ]
+                    labels: chartLabels,
+                    datasets: datasets
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    plugins: { legend: { position: 'top', labels: { boxWidth: 12 } } },
-                    scales: { y: { beginAtZero: true } }
+                    layout: {
+                        padding: { top: 36, right: 16, left: 8, bottom: 8 }
+                    },
+                    plugins: {
+                        legend: { position: 'top', labels: { boxWidth: 12 } },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                            callbacks: {
+                                label: function(context) {
+                                    const label = context.dataset.label || '';
+                                    if (context.dataset.yAxisID === 'y1') {
+                                        return `${label}: ${Number(context.raw).toFixed(1)}%`;
+                                    }
+                                    return `${label}: ${formatCurrency(context.raw)}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            type: 'linear',
+                            display: true,
+                            position: 'left',
+                            beginAtZero: true,
+                            title: { display: true, text: '金額 ($)' },
+                            grace: '15%',
+                            ticks: {
+                                callback: (value) => '$' + Number(value).toLocaleString('en-US')
+                            }
+                        },
+                        y1: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            beginAtZero: true,
+                            max: 130,
+                            title: { display: true, text: '執行率 (%)' },
+                            grid: { drawOnChartArea: false },
+                            ticks: {
+                                callback: (value) => value + '%'
+                            }
+                        }
+                    }
                 }
             });
         }
@@ -1119,7 +1417,7 @@
                             <span class="px-2.5 py-1 bg-blue-100 text-blue-800 text-xs font-bold rounded-md">${subData.domain}</span>
                             <h3 class="font-bold text-slate-800 text-base">${subProjectName}</h3>
                         </div>
-                        <div class="flex items-center space-x-4 text-xs">
+                        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
                             <div><span class="text-slate-400">核准:</span><span class="font-bold text-slate-700 ml-1">${formatCurrency(subTotalApproved)}</span></div>
                             <div><span class="text-slate-400">核銷:</span><span class="font-bold text-emerald-600 ml-1">${formatCurrency(subTotalExpended)}</span></div>
                             <div><span class="text-slate-400">剩餘:</span><span class="font-bold text-amber-600 ml-1">${formatCurrency(subTotalRemaining)}</span></div>
